@@ -286,6 +286,19 @@ void xmrig::DaemonClient::setPool(const Pool &pool)
 void xmrig::DaemonClient::onHttpData(const HttpData &data)
 {
     if (data.status != 200) {
+        if (data.status == 401) {
+            // Header field names are lowercased in HttpContext::setHeader()
+            auto it = data.headers.find("www-authenticate");
+            if (it != data.headers.end() && it->second.find("Digest") != std::string::npos) {
+                if (!isQuiet()) {
+                    LOG_ERR("%s " RED("HTTP 401: ") RED_BOLD("Daemon requires HTTP Digest Authentication (--rpc-login). xmrig does not yet support Digest Auth. Disable --rpc-login on daemon or use a daemon without authentication."), tag());
+                }
+                // Permanent configuration error: set sentinel, stop timer, report -1 to stop all retries
+                setState(UnconnectedState);
+                m_listener->onClose(this, -1);
+                return;
+            }
+        }
         return retry();
     }
 
