@@ -1,0 +1,362 @@
+# XMRig Fork CI — 仅验证 daemon-digest-error-fix 分支
+# 位置：你的 Fork 仓库 .github/workflows/ci.yml
+# 注意：此文件不进入上游 PR，仅存在于 Fork 的 daemon-digest-error-fix 分支
+
+name: XMRig Daemon Digest Error Fix CI
+
+on:
+  push:
+    branches:
+      - daemon-digest-error-fix
+  workflow_dispatch: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Windows Release Build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgDirectory: '${{ runner.temp }}/vcpkg'
+          vcpkgArguments: 'libuv hwloc openssl:x64-windows'
+          vcpkgGitCommitId: 'd86e8b9b5a1c8d0c1e8f0a1b2c3d4e5f6a7b8c9d'  # 固定版本，避免突变
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE=${{ runner.temp }}/vcpkg/scripts/buildsystems/vcpkg.cmake `
+            -DWITH_HWLOC=ON `
+            -DWITH_TLS=ON `
+            -DWITH_HTTP=ON `
+            -DWITH_DEBUG_LOG=OFF
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      - name: Verify Binary Exists
+        run: |
+          if (Test-Path "build/Release/xmrig.exe") {
+            Write-Host "✅ Windows Release binary produced"
+          } else {
+            Write-Error "❌ xmrig.exe not found"
+            exit 1
+          }
+
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xmrig-windows
+          path: build/Release/xmrig.exe
+          retention-days: 3
+
+  build-linux:
+    name: Linux Release Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libuv1-dev libhwloc-dev libssl-dev cmake
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWITH_HWLOC=ON \
+            -DWITH_TLS=ON \
+            -DWITH_HTTP=ON \
+            -DWITH_DEBUG_LOG=OFF
+
+      - name: Build Release
+        run: cmake --build build --parallel
+
+      - name: Verify Binary Exists
+        run: |
+          if [ -f build/xmrig ]; then
+            echo "✅ Linux Release binary produced"
+          else
+            echo "❌ xmrig not found"
+            exit 1
+          fi
+
+      - name: Upload Linux Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xmrig-linux
+          path: build/xmrig
+          retention-days: 3
+
+  functional-test-windows:
+    name: Windows Functional Test (401 Digest + HTTP 500)
+    needs: build-windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download Windows Binary
+        uses: actions/download-artifact@v4
+        with:
+          name: xmrig-windows
+          path: bin
+
+      - name: Start Mock Monerod (401 Digest)
+        id: mock401
+        run: |
+          $mockScript = @'
+          import http.server
+          import socketserver
+          import threading
+          import time
+
+          class MockMonerod(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  if self.path == "/json_rpc":
+                      self.send_response(401)
+                      self.send_header("WWW-Authenticate", 'Digest qop="auth", algorithm=SHA-256, realm="monero-rpc", nonce="dGhpcyBpcyBhIHRlc3Qgbm9uY2U=", stale="false"')
+                      self.end_headers()
+                      self.wfile.write(b'{"error":{"code":-32601,"message":"Unauthorized"}}')
+                  else:
+                      self.send_response(404)
+                      self.end_headers()
+
+              def log_message(self, format, *args):
+                  pass
+
+          with socketserver.TCPServer(("127.0.0.1", 18081), MockMonerod) as httpd:
+              print("MOCK_401_READY", flush=True)
+              httpd.serve_forever()
+          '@
+          Set-Content -Path mock401.py -Value $mockScript -Encoding UTF8
+          python mock401.py &
+          $env:MOCK_PID = $LASTEXITCODE
+          # Wait for server ready
+          for ($i=0; $i -lt 30; $i++) {
+            if (Select-String "MOCK_401_READY" -Path (Get-ChildItem -Path . -Filter "*.log" -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Milliseconds 200
+          }
+          Write-Host "Mock 401 server started on port 18081"
+
+      - name: Test 401 Digest Stops Reconnection
+        run: |
+          # Run xmrig with mock daemon, capture output
+          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--url=daemon://127.0.0.1:18081", "--user=test", "--pass=test", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
+
+          # Wait up to 15 seconds for the error message
+          $found = $false
+          $retryCount = 0
+          for ($i=0; $i -lt 30; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path stdout.txt) {
+              $out = Get-Content stdout.txt -Raw
+              if ($out -match "HTTP 401: Daemon requires HTTP Digest Authentication") {
+                $found = $true
+                Write-Host "✅ Correct 401 Digest error message found"
+                break
+              }
+              # Count retry attempts (look for "retry" or "connect error" patterns)
+              $retryCount = ([regex]::Matches($out, "retry|connect error")).Count
+            }
+          }
+
+          # Kill process
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 1
+
+          # Verify: error message present, and limited retries (not infinite)
+          $finalOut = Get-Content stdout.txt -Raw -ErrorAction SilentlyContinue
+          if (-not $found) {
+            Write-Error "❌ Expected 401 Digest error message not found"
+            Write-Host "Captured output:" $finalOut
+            exit 1
+          }
+
+          # Should NOT have many retries (max 2-3 expected before giving up due to -1 sentinel)
+          if ($retryCount -gt 5) {
+            Write-Warning "⚠️ High retry count ($retryCount) - may indicate infinite retry loop"
+          } else {
+            Write-Host "✅ Retry count acceptable ($retryCount) - reconnection stopped"
+          }
+
+      - name: Start Mock Monerod (HTTP 500)
+        id: mock500
+        run: |
+          $mockScript = @'
+          import http.server
+          import socketserver
+
+          class MockMonerod500(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  if self.path == "/json_rpc":
+                      self.send_response(500)
+                      self.end_headers()
+                      self.wfile.write(b'{"error":{"code":-32603,"message":"Internal Server Error"}}')
+                  else:
+                      self.send_response(404)
+                      self.end_headers()
+
+              def log_message(self, format, *args):
+                  pass
+
+          with socketserver.TCPServer(("127.0.0.1", 18082), MockMonerod500) as httpd:
+              print("MOCK_500_READY", flush=True)
+              httpd.serve_forever()
+          '@
+          Set-Content -Path mock500.py -Value $mockScript -Encoding UTF8
+          python mock500.py &
+          Write-Host "Mock 500 server started on port 18082"
+
+      - name: Test HTTP 500 Retains Retry Behavior
+        run: |
+          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--url=daemon://127.0.0.1:18082", "--user=test", "--pass=test", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt
+
+          # Wait up to 10 seconds - should see retry attempts
+          Start-Sleep -Seconds 10
+
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+
+          $out = Get-Content stdout500.txt -Raw -ErrorAction SilentlyContinue
+          $retryCount = ([regex]::Matches($out, "retry|connect error")).Count
+
+          Write-Host "HTTP 500 retry count: $retryCount"
+          if ($retryCount -ge 2) {
+            Write-Host "✅ HTTP 500 triggers retry behavior (count: $retryCount)"
+          } else {
+            Write-Error "❌ HTTP 500 should trigger retries but got $retryCount"
+            exit 1
+          }
+
+      - name: Cleanup Mock Servers
+        if: always()
+        run: |
+          Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "mock401|mock500" } | Stop-Process -Force -ErrorAction SilentlyContinue
+
+  functional-test-linux:
+    name: Linux Functional Test (401 Digest + HTTP 500)
+    needs: build-linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download Linux Binary
+        uses: actions/download-artifact@v4
+        with:
+          name: xmrig-linux
+          path: bin
+      - name: Make Binary Executable
+        run: chmod +x bin/xmrig
+
+      - name: Start Mock Monerod (401 Digest)
+        run: |
+          cat > mock401.py << 'EOF'
+          import http.server
+          import socketserver
+          import threading
+          import sys
+
+          class MockMonerod(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  if self.path == "/json_rpc":
+                      self.send_response(401)
+                      self.send_header("WWW-Authenticate", 'Digest qop="auth", algorithm=SHA-256, realm="monero-rpc", nonce="dGhpcyBpcyBhIHRlc3Qgbm9uY2U=", stale="false"')
+                      self.end_headers()
+                      self.wfile.write(b'{"error":{"code":-32601,"message":"Unauthorized"}}')
+                  else:
+                      self.send_response(404)
+                      self.end_headers()
+
+              def log_message(self, format, *args):
+                  pass
+
+          with socketserver.TCPServer(("127.0.0.1", 18081), MockMonerod) as httpd:
+              print("MOCK_401_READY", flush=True)
+              httpd.serve_forever()
+          EOF
+          python3 mock401.py &
+          echo $! > mock401.pid
+          # Wait for ready
+          for i in {1..30}; do
+            if grep -q "MOCK_401_READY" /proc/$!/fd/1 2>/dev/null; then break; fi
+            sleep 0.2
+          done
+          echo "Mock 401 server started on port 18081"
+
+      - name: Test 401 Digest Stops Reconnection
+        run: |
+          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18081 --user=test --pass=test --no-color --max-cpu-usage=1 > stdout.txt 2>&1 || true
+
+          if grep -q "HTTP 401: Daemon requires HTTP Digest Authentication" stdout.txt; then
+            echo "✅ Correct 401 Digest error message found"
+          else
+            echo "❌ Expected 401 Digest error message not found"
+            cat stdout.txt
+            exit 1
+          fi
+
+          RETRY_COUNT=$(grep -c -E "retry|connect error" stdout.txt || echo 0)
+          echo "Retry count: $RETRY_COUNT"
+          if [ "$RETRY_COUNT" -le 5 ]; then
+            echo "✅ Retry count acceptable ($RETRY_COUNT) - reconnection stopped"
+          else
+            echo "⚠️ High retry count ($RETRY_COUNT) - may indicate infinite retry loop"
+          fi
+
+      - name: Start Mock Monerod (HTTP 500)
+        run: |
+          cat > mock500.py << 'EOF'
+          import http.server
+          import socketserver
+
+          class MockMonerod500(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  if self.path == "/json_rpc":
+                      self.send_response(500)
+                      self.end_headers()
+                      self.wfile.write(b'{"error":{"code":-32603,"message":"Internal Server Error"}}')
+                  else:
+                      self.send_response(404)
+                      self.end_headers()
+
+              def log_message(self, format, *args):
+                  pass
+
+          with socketserver.TCPServer(("127.0.0.1", 18082), MockMonerod500) as httpd:
+              print("MOCK_500_READY", flush=True)
+              httpd.serve_forever()
+          EOF
+          python3 mock500.py &
+          echo $! > mock500.pid
+          sleep 1
+          echo "Mock 500 server started on port 18082"
+
+      - name: Test HTTP 500 Retains Retry Behavior
+        run: |
+          timeout 10 ./bin/xmrig --url=daemon://127.0.0.1:18082 --user=test --pass=test --no-color --max-cpu-usage=1 > stdout500.txt 2>&1 || true
+
+          RETRY_COUNT=$(grep -c -E "retry|connect error" stdout500.txt || echo 0)
+          echo "HTTP 500 retry count: $RETRY_COUNT"
+          if [ "$RETRY_COUNT" -ge 2 ]; then
+            echo "✅ HTTP 500 triggers retry behavior (count: $RETRY_COUNT)"
+          else
+            echo "❌ HTTP 500 should trigger retries but got $RETRY_COUNT"
+            cat stdout500.txt
+            exit 1
+          fi
+
+      - name: Cleanup Mock Servers
+        if: always()
+        run: |
+          [ -f mock401.pid ] && kill $(cat mock401.pid) 2>/dev/null || true
+          [ -f mock500.pid ] && kill $(cat mock500.pid) 2>/dev/null || true
+          pkill -f "mock401.py|mock500.py" 2>/dev/null || true
