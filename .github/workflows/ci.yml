@@ -27,7 +27,7 @@ jobs:
         with:
           vcpkgDirectory: '${{ runner.temp }}/vcpkg'
           vcpkgGitCommitId: 'a1e2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b'
-          runVcpkgFormatString: 'libuv hwloc openssl --recurse --clean-after-build'
+          runVcpkgFormatString: 'install libuv hwloc openssl --recurse --clean-after-build'
 
       - name: Configure CMake (Release)
         run: |
