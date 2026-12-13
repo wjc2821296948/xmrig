@@ -116,23 +116,30 @@ jobs:
           name: xmrig-windows
           path: bin
 
-      - name: Create minimal valid config in working directory (bin/)
+      - name: Create daemon config in ALL xmrig default search locations
         run: |
-          $config = @'
+          $daemonConfig = @'
           {
-            "pools": [
-              {
-                "url": "http://127.0.0.1:18081",
-                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                "pass": "x",
-                "coin": "monero",
-                "algo": "rx/0",
-                "daemon": true
-              }
-            ]
+              "pools": [
+                  {
+                      "url": "http://127.0.0.1:18081",
+                      "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
+                      "pass": "x",
+                      "coin": "monero",
+                      "algo": "rx/0",
+                      "daemon": true
+                  }
+              ]
           }
           '@
-          Set-Content -Path bin/config.json -Value $config -Encoding UTF8
+          # 1. Current directory (bin/) - where xmrig runs from
+          Set-Content -Path bin/config.json -Value $daemonConfig -Encoding UTF8
+          # 2. User profile (~/.xmrig.json)
+          Set-Content -Path $env:USERPROFILE\.xmrig.json -Value $daemonConfig -Encoding UTF8
+          # 3. AppData config (~/.config/xmrig/xmrig.json)
+          $configDir = "$env:APPDATA\xmrig"
+          if (-not (Test-Path $configDir)) { New-Item -ItemType Directory -Path $configDir -Force }
+          Set-Content -Path "$configDir\xmrig.json" -Value $daemonConfig -Encoding UTF8
 
       - name: Create daemon-specific config for 401 test
         run: |
@@ -374,9 +381,39 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libhwloc15 libuv1 libssl3 netcat-openbsd curl
 
-      - name: Create minimal valid config in working directory (bin/)
+      - name: Create daemon config in ALL xmrig default search locations
         run: |
           cat > bin/config.json << 'EOF'
+          {
+            "pools": [
+              {
+                "url": "http://127.0.0.1:18081",
+                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
+                "pass": "x",
+                "coin": "monero",
+                "algo": "rx/0",
+                "daemon": true
+              }
+            ]
+          }
+          EOF
+          # 2. User home (~/.xmrig.json)
+          cat > ~/.xmrig.json << 'EOF'
+          {
+            "pools": [
+              {
+                "url": "http://127.0.0.1:18081",
+                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
+                "pass": "x",
+                "coin": "monero",
+                "algo": "rx/0",
+                "daemon": true
+              }
+            ]
+          }
+          EOF
+          # 3. .config directory (xmrig expects ~/.config/xmrig.json as a FILE)
+          cat > ~/.config/xmrig.json << 'EOF'
           {
             "pools": [
               {
