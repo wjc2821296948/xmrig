@@ -116,6 +116,11 @@ jobs:
           name: xmrig-windows
           path: bin
 
+      - name: Debug xmrig version and help
+        run: |
+          ./bin/xmrig.exe --version
+          ./bin/xmrig.exe --help | Select-String "daemon|coin|algo|url|user|pass"
+
       - name: Start Mock Monerod (401 Digest)
         run: |
           $mockScript = @'
@@ -183,8 +188,8 @@ jobs:
       - name: Test 401 Digest Stops Reconnection
         run: |
           # Run xmrig with mock daemon, capture output
-          # Use a valid Monero address format for daemon mode
-          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--url=daemon://127.0.0.1:18081", "--user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A", "--pass=test", "--algo=rx/0", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
+          # Use explicit --coin=monero and a valid Monero address
+          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--url=daemon://127.0.0.1:18081", "--user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A", "--pass=x", "--coin=monero", "--algo=rx/0", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
 
           # Wait up to 15 seconds for the error message
           $found = $false
@@ -196,6 +201,10 @@ jobs:
                 $found = $true
                 Write-Host "✅ Correct 401 Digest error message found"
                 break
+              }
+              # Debug: show what xmrig actually output
+              if ($i -eq 5) {
+                Write-Host "DEBUG: xmrig output so far:" $out
               }
             }
           }
@@ -268,7 +277,7 @@ jobs:
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
           # Run xmrig with mock daemon, redirect output
-          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--url=daemon://127.0.0.1:18082", "--user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A", "--pass=test", "--algo=rx/0", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt
+          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--url=daemon://127.0.0.1:18082", "--user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A", "--pass=x", "--coin=monero", "--algo=rx/0", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt
 
           # Wait up to 15 seconds for retries to happen
           Start-Sleep -Seconds 15
@@ -309,6 +318,11 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libhwloc15 libuv1 libssl3 netcat-openbsd curl
+
+      - name: Debug xmrig version and help
+        run: |
+          ./bin/xmrig --version
+          ./bin/xmrig --help | grep -E "daemon|coin|algo|url|user|pass"
 
       - name: Start Mock Monerod (401 Digest)
         run: |
@@ -362,8 +376,8 @@ jobs:
       - name: Test 401 Digest Stops Reconnection
         run: |
           # Run xmrig with debug log to see what's happening
-          # Use a valid Monero address format for daemon mode
-          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18081 --user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A --pass=test --algo=rx/0 --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout.txt 2>&1 || true
+          # Use explicit --coin=monero and a valid Monero address
+          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18081 --user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A --pass=x --coin=monero --algo=rx/0 --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout.txt 2>&1 || true
 
           echo "=== xmrig stdout ==="
           cat stdout.txt
@@ -423,7 +437,7 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18082 --user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A --pass=test --algo=rx/0 --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout500.txt 2>&1 || true
+          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18082 --user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A --pass=x --coin=monero --algo=rx/0 --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout500.txt 2>&1 || true
 
           echo "=== xmrig stdout (500) ==="
           cat stdout500.txt
