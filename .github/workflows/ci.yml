@@ -212,8 +212,9 @@ jobs:
 
       - name: Test 401 Digest Stops Reconnection
         run: |
-          # Run xmrig with mock daemon using config file
-          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--config=config.json", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt -WorkingDirectory "bin"
+          # Run xmrig from bin directory with config file
+          cd bin
+          $proc = Start-Process -FilePath "xmrig.exe" -ArgumentList "--config=config.json", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
 
           # Wait up to 15 seconds for the error message
           $found = $false
@@ -246,6 +247,7 @@ jobs:
           }
 
           Write-Host "✅ 401 test passed: error message found, xmrig stopped"
+          cd ..
 
       - name: Create minimal config for HTTP 500 test
         run: |
@@ -325,8 +327,9 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          # Run xmrig with mock daemon using config file
-          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--config=config500.json", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt -WorkingDirectory "bin"
+          # Run xmrig from bin directory with config file
+          cd bin
+          $proc = Start-Process -FilePath "xmrig.exe" -ArgumentList "--config=config500.json", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt
 
           # Wait up to 15 seconds for retries to happen
           Start-Sleep -Seconds 15
@@ -335,6 +338,7 @@ jobs:
 
           # Verify xmrig was running and retrying for the duration
           Write-Host "✅ HTTP 500 test: xmrig was running and retrying for 15 seconds"
+          cd ..
 
       - name: Cleanup Mock Servers
         if: always()
@@ -448,8 +452,10 @@ jobs:
 
       - name: Test 401 Digest Stops Reconnection
         run: |
-          # Run xmrig with mock daemon using config file
-          timeout 15 ./bin/xmrig --config=config.json --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout.txt 2>&1 || true
+          # Run xmrig from bin directory with config file
+          cd bin
+          timeout 15 ./xmrig --config=config.json --no-color --max-cpu-usage=1 --log-file=- -v 1 > ../stdout.txt 2>&1 || true
+          cd ..
 
           echo "=== xmrig stdout ==="
           cat stdout.txt
@@ -533,7 +539,9 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          timeout 15 ./bin/xmrig --config=config500.json --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout500.txt 2>&1 || true
+          cd bin
+          timeout 15 ./xmrig --config=config500.json --no-color --max-cpu-usage=1 --log-file=- -v 1 > ../stdout500.txt 2>&1 || true
+          cd ..
 
           echo "=== xmrig stdout (500) ==="
           cat stdout500.txt
