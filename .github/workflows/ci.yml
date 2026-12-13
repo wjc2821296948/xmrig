@@ -116,31 +116,6 @@ jobs:
           name: xmrig-windows
           path: bin
 
-      - name: Create minimal config for daemon mode
-        run: |
-          $config = @'
-          {
-              "api": {
-                  "enabled": false
-              },
-              "pools": [
-                  {
-                      "url": "http://127.0.0.1:18081",
-                      "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                      "pass": "x",
-                      "coin": "monero",
-                      "algo": "rx/0",
-                      "daemon": true
-                  }
-              ],
-              "cpu": {
-                  "enabled": true,
-                  "max-threads-hint": 1
-              }
-          }
-          '@
-          Set-Content -Path bin/config.json -Value $config -Encoding UTF8
-
       - name: Debug xmrig version and help
         run: |
           ./bin/xmrig.exe --version
@@ -212,9 +187,8 @@ jobs:
 
       - name: Test 401 Digest Stops Reconnection
         run: |
-          # Use absolute path for config file
-          $configPath = "$PWD\bin\config.json"
-          $proc = Start-Process -FilePath "bin\xmrig.exe" -ArgumentList "--config=$configPath", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
+          # Use command line arguments with --daemon flag instead of config file
+          $proc = Start-Process -FilePath "bin\xmrig.exe" -ArgumentList "--url=http://127.0.0.1:18081", "--user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A", "--pass=x", "--coin=monero", "--algo=rx/0", "--daemon", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
 
           # Wait up to 15 seconds for the error message
           $found = $false
@@ -247,31 +221,6 @@ jobs:
           }
 
           Write-Host "✅ 401 test passed: error message found, xmrig stopped"
-
-      - name: Create minimal config for HTTP 500 test
-        run: |
-          $config = @'
-          {
-              "api": {
-                  "enabled": false
-              },
-              "pools": [
-                  {
-                      "url": "http://127.0.0.1:18082",
-                      "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                      "pass": "x",
-                      "coin": "monero",
-                      "algo": "rx/0",
-                      "daemon": true
-                  }
-              ],
-              "cpu": {
-                  "enabled": true,
-                  "max-threads-hint": 1
-              }
-          }
-          '@
-          Set-Content -Path bin/config500.json -Value $config -Encoding UTF8
 
       - name: Start Mock Monerod (HTTP 500)
         run: |
@@ -326,9 +275,8 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          # Use absolute path for config file
-          $configPath = "$PWD\bin\config500.json"
-          $proc = Start-Process -FilePath "bin\xmrig.exe" -ArgumentList "--config=$configPath", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt
+          # Use command line arguments with --daemon flag
+          $proc = Start-Process -FilePath "bin\xmrig.exe" -ArgumentList "--url=http://127.0.0.1:18082", "--user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A", "--pass=x", "--coin=monero", "--algo=rx/0", "--daemon", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt
 
           # Wait up to 15 seconds for retries to happen
           Start-Sleep -Seconds 15
@@ -369,30 +317,6 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libhwloc15 libuv1 libssl3 netcat-openbsd curl
-
-      - name: Create minimal config for daemon mode
-        run: |
-          cat > bin/config.json << 'EOF'
-          {
-              "api": {
-                  "enabled": false
-              },
-              "pools": [
-                  {
-                      "url": "http://127.0.0.1:18081",
-                      "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                      "pass": "x",
-                      "coin": "monero",
-                      "algo": "rx/0",
-                      "daemon": true
-                  }
-              ],
-              "cpu": {
-                  "enabled": true,
-                  "max-threads-hint": 1
-              }
-          }
-          EOF
 
       - name: Debug xmrig version and help
         run: |
@@ -450,9 +374,8 @@ jobs:
 
       - name: Test 401 Digest Stops Reconnection
         run: |
-          # Use absolute path for config file
-          CONFIG_PATH="$PWD/bin/config.json"
-          timeout 15 ./bin/xmrig --config="$CONFIG_PATH" --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout.txt 2>&1 || true
+          # Use command line arguments with --daemon flag instead of config file
+          timeout 15 ./bin/xmrig --url=http://127.0.0.1:18081 --user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A --pass=x --coin=monero --algo=rx/0 --daemon --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout.txt 2>&1 || true
 
           echo "=== xmrig stdout ==="
           cat stdout.txt
@@ -466,30 +389,6 @@ jobs:
           fi
 
           echo "✅ 401 test passed: error message found, xmrig stopped"
-
-      - name: Create minimal config for HTTP 500 test
-        run: |
-          cat > bin/config500.json << 'EOF'
-          {
-              "api": {
-                  "enabled": false
-              },
-              "pools": [
-                  {
-                      "url": "http://127.0.0.1:18082",
-                      "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                      "pass": "x",
-                      "coin": "monero",
-                      "algo": "rx/0",
-                      "daemon": true
-                  }
-              ],
-              "cpu": {
-                  "enabled": true,
-                  "max-threads-hint": 1
-              }
-          }
-          EOF
 
       - name: Start Mock Monerod (HTTP 500)
         run: |
@@ -536,8 +435,7 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          CONFIG_PATH="$PWD/bin/config500.json"
-          timeout 15 ./bin/xmrig --config="$CONFIG_PATH" --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout500.txt 2>&1 || true
+          timeout 15 ./bin/xmrig --url=http://127.0.0.1:18082 --user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A --pass=x --coin=monero --algo=rx/0 --daemon --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout500.txt 2>&1 || true
 
           echo "=== xmrig stdout (500) ==="
           cat stdout500.txt
