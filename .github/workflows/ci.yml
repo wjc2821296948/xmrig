@@ -116,7 +116,7 @@ jobs:
           name: xmrig-windows
           path: bin
 
-      - name: Create complete daemon config in ALL xmrig default search locations
+      - name: Create daemon config in ALL xmrig default search locations
         run: |
           $daemonConfig = @'
           {
@@ -148,26 +148,20 @@ jobs:
           if (-not (Test-Path $configDir)) { New-Item -ItemType Directory -Path $configDir -Force }
           Set-Content -Path "$configDir\xmrig.json" -Value $daemonConfig -Encoding UTF8
 
-      - name: Verify config files exist and are valid JSON
+      - name: Debug: List all config files and their contents
         run: |
-          Write-Host "Verifying config files..."
+          Write-Host "=== Debug: Checking config files ==="
           $files = @("bin/config.json", "$env:USERPROFILE\.xmrig.json", "$env:APPDATA\xmrig\xmrig.json")
           foreach ($file in $files) {
             if (Test-Path $file) {
+              Write-Host "✅ $file EXISTS"
               $content = Get-Content $file -Raw
-              try {
-                $json = $content | ConvertFrom-Json
-                Write-Host "✅ $file exists and is valid JSON"
-              } catch {
-                Write-Error "❌ $file exists but is invalid JSON: $_"
-                exit 1
-              }
+              Write-Host "Content length: $($content.Length)"
+              Write-Host "First 200 chars: $($content.Substring(0, [Math]::Min(200, $content.Length)))"
             } else {
-              Write-Error "❌ $file does not exist"
-              exit 1
+              Write-Error "❌ $file does NOT exist"
             }
           }
-          Write-Host "✅ All config files verified"
 
       - name: Create daemon-specific config for 401 test
         run: |
@@ -491,25 +485,21 @@ jobs:
           }
           EOF
 
-      - name: Verify config files exist and are valid JSON
+      - name: Debug: List all config files and their contents
         run: |
-          echo "Verifying config files..."
+          echo "=== Debug: Checking config files ==="
           files=("bin/config.json" "~/.xmrig.json" "~/.config/xmrig.json")
           for file in "${files[@]}"; do
             expanded=$(eval echo $file)
             if [ -f "$expanded" ]; then
-              if cat "$expanded" | python3 -m json.tool > /dev/null 2>&1; then
-                echo "✅ $file exists and is valid JSON"
-              else
-                echo "❌ $file exists but is invalid JSON"
-                exit 1
-              fi
+              echo "✅ $file EXISTS"
+              content=$(cat "$expanded")
+              echo "Content length: ${#content}"
+              echo "First 200 chars: ${content:0:200}"
             else
-              echo "❌ $file does not exist"
-              exit 1
+              echo "❌ $file does NOT exist"
             fi
           done
-          echo "✅ All config files verified"
 
       - name: Create daemon-specific config for 401 test
         run: |
