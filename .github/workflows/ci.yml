@@ -116,93 +116,6 @@ jobs:
           name: xmrig-windows
           path: bin
 
-      - name: Create daemon config in ALL xmrig default search locations
-        run: |
-          $daemonConfig = @'
-          {
-            "pools": [
-              {
-                "url": "http://127.0.0.1:18081",
-                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                "pass": "x",
-                "coin": "monero",
-                "algo": "rx/0",
-                "daemon": true
-              }
-            ],
-            "api": {
-              "enabled": false
-            },
-            "cpu": {
-              "enabled": true,
-              "max-threads-hint": 1
-            }
-          }
-          '@
-          # 1. Current directory (bin/) - where xmrig runs from
-          Set-Content -Path bin/config.json -Value $daemonConfig -Encoding UTF8
-          # 2. User profile (~/.xmrig.json)
-          Set-Content -Path $env:USERPROFILE\.xmrig.json -Value $daemonConfig -Encoding UTF8
-          # 3. AppData config (~/.config/xmrig/xmrig.json)
-          $configDir = "$env:APPDATA\xmrig"
-          if (-not (Test-Path $configDir)) { New-Item -ItemType Directory -Path $configDir -Force }
-          Set-Content -Path "$configDir\xmrig.json" -Value $daemonConfig -Encoding UTF8
-
-      - name: Debug: List all config files and their contents
-        run: |
-          Write-Host "=== DEBUG: Checking config files ==="
-          $files = @("bin/config.json", "$env:USERPROFILE\.xmrig.json", "$env:APPDATA\xmrig\xmrig.json")
-          foreach ($file in $files) {
-            if (Test-Path $file) {
-              Write-Host "✅ $file EXISTS"
-              $content = Get-Content $file -Raw
-              Write-Host "Content length: $($content.Length)"
-              Write-Host "First 500 chars: $($content.Substring(0, [Math]::Min(500, $content.Length)))"
-              # Try to parse as JSON
-              try {
-                $json = $content | ConvertFrom-Json
-                Write-Host "✅ Valid JSON"
-                Write-Host "Pools count: $($json.pools.Count)"
-                if ($json.pools.Count -gt 0) {
-                  Write-Host "Pool 0 daemon: $($json.pools[0].daemon)"
-                  Write-Host "Pool 0 url: $($json.pools[0].url)"
-                }
-              } catch {
-                Write-Error "❌ Invalid JSON: $_"
-                exit 1
-              }
-            } else {
-              Write-Error "❌ $file does NOT exist"
-              exit 1
-            }
-          }
-          Write-Host "✅ All config files verified"
-
-      - name: Create daemon-specific config for 401 test
-        run: |
-          $config = @'
-          {
-            "pools": [
-              {
-                "url": "http://127.0.0.1:18081",
-                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                "pass": "x",
-                "coin": "monero",
-                "algo": "rx/0",
-                "daemon": true
-              }
-            ],
-            "api": {
-              "enabled": false
-            },
-            "cpu": {
-              "enabled": true,
-              "max-threads-hint": 1
-            }
-          }
-          '@
-          Set-Content -Path bin/config-401.json -Value $config -Encoding UTF8
-
       - name: Debug xmrig version and help
         run: |
           ./bin/xmrig.exe --version
@@ -274,9 +187,8 @@ jobs:
 
       - name: Test 401 Digest Stops Reconnection
         run: |
-          # Use absolute path for daemon config and set working directory to bin
-          $configPath = "$PWD\bin\config-401.json"
-          $proc = Start-Process -FilePath "bin\xmrig.exe" -ArgumentList "--config=$configPath", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt -WorkingDirectory "$PWD\bin"
+          # Use command-line arguments only (no config file needed)
+          $proc = Start-Process -FilePath "bin\xmrig.exe" -ArgumentList "--url=http://127.0.0.1:18081", "--user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A", "--pass=x", "--coin=monero", "--algo=rx/0", "--daemon", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
 
           # Wait up to 15 seconds for the error message
           $found = $false
@@ -309,31 +221,6 @@ jobs:
           }
 
           Write-Host "✅ 401 test passed: error message found, xmrig stopped"
-
-      - name: Create daemon-specific config for HTTP 500 test
-        run: |
-          $config = @'
-          {
-            "pools": [
-              {
-                "url": "http://127.0.0.1:18082",
-                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                "pass": "x",
-                "coin": "monero",
-                "algo": "rx/0",
-                "daemon": true
-              }
-            ],
-            "api": {
-              "enabled": false
-            },
-            "cpu": {
-              "enabled": true,
-              "max-threads-hint": 1
-            }
-          }
-          '@
-          Set-Content -Path bin/config-500.json -Value $config -Encoding UTF8
 
       - name: Start Mock Monerod (HTTP 500)
         run: |
@@ -388,9 +275,8 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          # Use absolute path for daemon config and set working directory to bin
-          $configPath = "$PWD\bin\config-500.json"
-          $proc = Start-Process -FilePath "bin\xmrig.exe" -ArgumentList "--config=$configPath", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt -WorkingDirectory "$PWD\bin"
+          # Use command-line arguments only (no config file needed)
+          $proc = Start-Process -FilePath "bin\xmrig.exe" -ArgumentList "--url=http://127.0.0.1:18082", "--user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A", "--pass=x", "--coin=monero", "--algo=rx/0", "--daemon", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt
 
           # Wait up to 15 seconds for retries to happen
           Start-Sleep -Seconds 15
@@ -431,126 +317,6 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libhwloc15 libuv1 libssl3 netcat-openbsd curl
-
-      - name: Create daemon config in ALL xmrig default search locations
-        run: |
-          cat > bin/config.json << 'EOF'
-          {
-            "pools": [
-              {
-                "url": "http://127.0.0.1:18081",
-                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                "pass": "x",
-                "coin": "monero",
-                "algo": "rx/0",
-                "daemon": true
-              }
-            ],
-            "api": {
-              "enabled": false
-            },
-            "cpu": {
-              "enabled": true,
-              "max-threads-hint": 1
-            }
-          }
-          EOF
-          # 2. User home (~/.xmrig.json)
-          cat > ~/.xmrig.json << 'EOF'
-          {
-            "pools": [
-              {
-                "url": "http://127.0.0.1:18081",
-                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                "pass": "x",
-                "coin": "monero",
-                "algo": "rx/0",
-                "daemon": true
-              }
-            ],
-            "api": {
-              "enabled": false
-            },
-            "cpu": {
-              "enabled": true,
-              "max-threads-hint": 1
-            }
-          }
-          EOF
-          # 3. .config directory (xmrig expects ~/.config/xmrig.json as a FILE)
-          cat > ~/.config/xmrig.json << 'EOF'
-          {
-            "pools": [
-              {
-                "url": "http://127.0.0.1:18081",
-                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                "pass": "x",
-                "coin": "monero",
-                "algo": "rx/0",
-                "daemon": true
-              }
-            ],
-            "api": {
-              "enabled": false
-            },
-            "cpu": {
-              "enabled": true,
-              "max-threads-hint": 1
-            }
-          }
-          EOF
-
-      - name: Debug: List all config files and their contents
-        run: |
-          echo "=== Debug: Checking config files ==="
-          files=("bin/config.json" "~/.xmrig.json" "~/.config/xmrig.json")
-          for file in "${files[@]}"; do
-            expanded=$(eval echo $file)
-            if [ -f "$expanded" ]; then
-              echo "✅ $file EXISTS"
-              content=$(cat "$expanded")
-              echo "Content length: ${#content}"
-              echo "First 500 chars: ${content:0:500}"
-              # Try to parse as JSON
-              if echo "$content" | python3 -m json.tool > /dev/null 2>&1; then
-                echo "✅ Valid JSON"
-                echo "Pools count: $(echo "$content" | python3 -c "import sys, json; data=json.load(sys.stdin); print(len(data['pools']))")"
-                echo "Pool 0 daemon: $(echo "$content" | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['pools'][0]['daemon'])")"
-                echo "Pool 0 url: $(echo "$content" | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['pools'][0]['url'])")"
-              else
-                echo "❌ Invalid JSON"
-                exit 1
-              fi
-            else
-              echo "❌ $file does NOT exist"
-              exit 1
-            fi
-          done
-          echo "✅ All config files verified"
-
-      - name: Create daemon-specific config for 401 test
-        run: |
-          cat > bin/config-401.json << 'EOF'
-          {
-            "pools": [
-              {
-                "url": "http://127.0.0.1:18081",
-                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                "pass": "x",
-                "coin": "monero",
-                "algo": "rx/0",
-                "daemon": true
-              }
-            ],
-            "api": {
-              "enabled": false
-            },
-            "cpu": {
-              "enabled": true,
-              "max-threads-hint": 1
-            }
-          }
-          EOF
 
       - name: Debug xmrig version and help
         run: |
@@ -608,11 +374,8 @@ jobs:
 
       - name: Test 401 Digest Stops Reconnection
         run: |
-          # Use absolute path for daemon config (compute BEFORE cd bin)
-          CONFIG_PATH="$PWD/bin/config-401.json"
-          cd bin
-          timeout 15 ./xmrig --config="$CONFIG_PATH" --no-color --max-cpu-usage=1 --log-file=- -v 1 > ../stdout.txt 2>&1 || true
-          cd ..
+          # Use command-line arguments only (no config file needed)
+          timeout 15 ./bin/xmrig --url=http://127.0.0.1:18081 --user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A --pass=x --coin=monero --algo=rx/0 --daemon --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout.txt 2>&1 || true
 
           echo "=== xmrig stdout ==="
           cat stdout.txt
@@ -626,30 +389,6 @@ jobs:
           fi
 
           echo "✅ 401 test passed: error message found, xmrig stopped"
-
-      - name: Create daemon-specific config for HTTP 500 test
-        run: |
-          cat > bin/config-500.json << 'EOF'
-          {
-            "pools": [
-              {
-                "url": "http://127.0.0.1:18082",
-                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                "pass": "x",
-                "coin": "monero",
-                "algo": "rx/0",
-                "daemon": true
-              }
-            ],
-            "api": {
-              "enabled": false
-            },
-            "cpu": {
-              "enabled": true,
-              "max-threads-hint": 1
-            }
-          }
-          EOF
 
       - name: Start Mock Monerod (HTTP 500)
         run: |
@@ -696,10 +435,7 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          CONFIG_PATH="$PWD/bin/config-500.json"
-          cd bin
-          timeout 15 ./xmrig --config="$CONFIG_PATH" --no-color --max-cpu-usage=1 --log-file=- -v 1 > ../stdout500.txt 2>&1 || true
-          cd ..
+          timeout 15 ./bin/xmrig --url=http://127.0.0.1:18082 --user=44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A --pass=x --coin=monero --algo=rx/0 --daemon --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout500.txt 2>&1 || true
 
           echo "=== xmrig stdout (500) ==="
           cat stdout500.txt
