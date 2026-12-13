@@ -148,6 +148,27 @@ jobs:
           if (-not (Test-Path $configDir)) { New-Item -ItemType Directory -Path $configDir -Force }
           Set-Content -Path "$configDir\xmrig.json" -Value $daemonConfig -Encoding UTF8
 
+      - name: Verify config files exist and are valid JSON
+        run: |
+          Write-Host "Verifying config files..."
+          $files = @("bin/config.json", "$env:USERPROFILE\.xmrig.json", "$env:APPDATA\xmrig\xmrig.json")
+          foreach ($file in $files) {
+            if (Test-Path $file) {
+              $content = Get-Content $file -Raw
+              try {
+                $json = $content | ConvertFrom-Json
+                Write-Host "✅ $file exists and is valid JSON"
+              } catch {
+                Write-Error "❌ $file exists but is invalid JSON: $_"
+                exit 1
+              }
+            } else {
+              Write-Error "❌ $file does not exist"
+              exit 1
+            }
+          }
+          Write-Host "✅ All config files verified"
+
       - name: Create daemon-specific config for 401 test
         run: |
           $config = @'
@@ -469,6 +490,26 @@ jobs:
             }
           }
           EOF
+
+      - name: Verify config files exist and are valid JSON
+        run: |
+          echo "Verifying config files..."
+          files=("bin/config.json" "~/.xmrig.json" "~/.config/xmrig.json")
+          for file in "${files[@]}"; do
+            expanded=$(eval echo $file)
+            if [ -f "$expanded" ]; then
+              if cat "$expanded" | python3 -m json.tool > /dev/null 2>&1; then
+                echo "✅ $file exists and is valid JSON"
+              else
+                echo "❌ $file exists but is invalid JSON"
+                exit 1
+              fi
+            else
+              echo "❌ $file does not exist"
+              exit 1
+            fi
+          done
+          echo "✅ All config files verified"
 
       - name: Create daemon-specific config for 401 test
         run: |
