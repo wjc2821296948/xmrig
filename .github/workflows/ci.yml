@@ -151,7 +151,7 @@ jobs:
           $env:MOCK_401_PID = $mockProc.Id
           Write-Host "Started mock 401 server with PID $($mockProc.Id)"
 
-          # Wait for server ready by polling TCP port AND verifying ready message
+          # Wait for server ready by polling TCP port
           for ($i = 0; $i -lt 30; $i++) {
             try {
               $socket = New-Object System.Net.Sockets.TcpClient
@@ -159,14 +159,16 @@ jobs:
               $success = $connect.AsyncWaitHandle.WaitOne(200)
               if ($success -and $socket.Connected) {
                 $socket.Close()
-                # Additional verification: try a simple HTTP request
+                # Verify server responds to HTTP (even with 401)
                 try {
                   $req = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:18081/json_rpc")
                   $req.Method = "POST"
-                  $req.ContentLength = 0
-                  $req.GetResponse().Close()
+                  $req.ContentLength = 2
+                  $req.GetRequestStream().Write([System.Text.Encoding]::ASCII.GetBytes("{}"), 0, 2)
+                  $resp = $req.GetResponse()
+                  $resp.Close()
                 } catch {
-                  # Server might not be fully ready, continue waiting
+                  # Server responds (even 401), that's fine
                 }
                 Write-Host "Mock 401 server ready on port 18081"
                 break
@@ -181,7 +183,8 @@ jobs:
       - name: Test 401 Digest Stops Reconnection
         run: |
           # Run xmrig with mock daemon, capture output
-          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--url=daemon://127.0.0.1:18081", "--user=test", "--pass=test", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
+          # Need --algo for daemon mode to have valid configuration
+          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--url=daemon://127.0.0.1:18081", "--user=test", "--pass=test", "--algo=rx/0", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
 
           # Wait up to 15 seconds for the error message
           $found = $false
@@ -265,7 +268,7 @@ jobs:
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
           # Run xmrig with mock daemon, redirect output
-          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--url=daemon://127.0.0.1:18082", "--user=test", "--pass=test", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt
+          $proc = Start-Process -FilePath "bin/xmrig.exe" -ArgumentList "--url=daemon://127.0.0.1:18082", "--user=test", "--pass=test", "--algo=rx/0", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt
 
           # Wait up to 15 seconds for retries to happen
           Start-Sleep -Seconds 15
@@ -305,7 +308,7 @@ jobs:
       - name: Install Runtime Dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libhwloc15 libuv1 libssl3 netcat-openbsd
+          sudo apt-get install -y -qq libhwloc15 libuv1 libssl3 netcat-openbsd curl
 
       - name: Start Mock Monerod (401 Digest)
         run: |
@@ -345,8 +348,11 @@ jobs:
             if nc -z 127.0.0.1 18081 2>/dev/null; then
               # Port is open, also verify ready message was printed
               if grep -q "MOCK_401_READY" mock401_stdout.txt 2>/dev/null; then
-                # Extra: test with a simple curl to ensure server responds
-                curl -s -X POST http://127.0.0.1:18081/json_rpc > /dev/null 2>&1 && break
+                # Test HTTP response (accept any response including 401)
+                HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:18081/json_rpc -d '{}' 2>/dev/null || echo "000")
+                if [ "$HTTP_CODE" != "000" ]; then
+                  break
+                fi
               fi
             fi
             sleep 0.2
@@ -356,7 +362,8 @@ jobs:
       - name: Test 401 Digest Stops Reconnection
         run: |
           # Run xmrig with debug log to see what's happening
-          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18081 --user=test --pass=test --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout.txt 2>&1 || true
+          # Need --algo for daemon mode to have valid configuration
+          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18081 --user=test --pass=test --algo=rx/0 --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout.txt 2>&1 || true
 
           echo "=== xmrig stdout ==="
           cat stdout.txt
@@ -404,7 +411,10 @@ jobs:
           for i in {1..30}; do
             if nc -z 127.0.0.1 18082 2>/dev/null; then
               if grep -q "MOCK_500_READY" mock500_stdout.txt 2>/dev/null; then
-                curl -s -X POST http://127.0.0.1:18082/json_rpc > /dev/null 2>&1 && break
+                HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:18082/json_rpc -d '{}' 2>/dev/null || echo "000")
+                if [ "$HTTP_CODE" != "000" ]; then
+                  break
+                fi
               fi
             fi
             sleep 0.2
@@ -413,7 +423,7 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18082 --user=test --pass=test --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout500.txt 2>&1 || true
+          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18082 --user=test --pass=test --algo=rx/0 --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout500.txt 2>&1 || true
 
           echo "=== xmrig stdout (500) ==="
           cat stdout500.txt
