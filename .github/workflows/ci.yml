@@ -116,20 +116,27 @@ jobs:
           name: xmrig-windows
           path: bin
 
-      - name: Create daemon config in ALL xmrig default search locations
+      - name: Create complete daemon config in ALL xmrig default search locations
         run: |
           $daemonConfig = @'
           {
-              "pools": [
-                  {
-                      "url": "http://127.0.0.1:18081",
-                      "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
-                      "pass": "x",
-                      "coin": "monero",
-                      "algo": "rx/0",
-                      "daemon": true
-                  }
-              ]
+            "pools": [
+              {
+                "url": "http://127.0.0.1:18081",
+                "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
+                "pass": "x",
+                "coin": "monero",
+                "algo": "rx/0",
+                "daemon": true
+              }
+            ],
+            "api": {
+              "enabled": false
+            },
+            "cpu": {
+              "enabled": true,
+              "max-threads-hint": 1
+            }
           }
           '@
           # 1. Current directory (bin/) - where xmrig runs from
@@ -154,7 +161,14 @@ jobs:
                 "algo": "rx/0",
                 "daemon": true
               }
-            ]
+            ],
+            "api": {
+              "enabled": false
+            },
+            "cpu": {
+              "enabled": true,
+              "max-threads-hint": 1
+            }
           }
           '@
           Set-Content -Path bin/config-401.json -Value $config -Encoding UTF8
@@ -279,7 +293,14 @@ jobs:
                 "algo": "rx/0",
                 "daemon": true
               }
-            ]
+            ],
+            "api": {
+              "enabled": false
+            },
+            "cpu": {
+              "enabled": true,
+              "max-threads-hint": 1
+            }
           }
           '@
           Set-Content -Path bin/config-500.json -Value $config -Encoding UTF8
@@ -394,7 +415,14 @@ jobs:
                 "algo": "rx/0",
                 "daemon": true
               }
-            ]
+            ],
+            "api": {
+              "enabled": false
+            },
+            "cpu": {
+              "enabled": true,
+              "max-threads-hint": 1
+            }
           }
           EOF
           # 2. User home (~/.xmrig.json)
@@ -409,7 +437,14 @@ jobs:
                 "algo": "rx/0",
                 "daemon": true
               }
-            ]
+            ],
+            "api": {
+              "enabled": false
+            },
+            "cpu": {
+              "enabled": true,
+              "max-threads-hint": 1
+            }
           }
           EOF
           # 3. .config directory (xmrig expects ~/.config/xmrig.json as a FILE)
@@ -424,7 +459,14 @@ jobs:
                 "algo": "rx/0",
                 "daemon": true
               }
-            ]
+            ],
+            "api": {
+              "enabled": false
+            },
+            "cpu": {
+              "enabled": true,
+              "max-threads-hint": 1
+            }
           }
           EOF
 
@@ -441,7 +483,14 @@ jobs:
                 "algo": "rx/0",
                 "daemon": true
               }
-            ]
+            ],
+            "api": {
+              "enabled": false
+            },
+            "cpu": {
+              "enabled": true,
+              "max-threads-hint": 1
+            }
           }
           EOF
 
@@ -533,7 +582,14 @@ jobs:
                 "algo": "rx/0",
                 "daemon": true
               }
-            ]
+            ],
+            "api": {
+              "enabled": false
+            },
+            "cpu": {
+              "enabled": true,
+              "max-threads-hint": 1
+            }
           }
           EOF
 
