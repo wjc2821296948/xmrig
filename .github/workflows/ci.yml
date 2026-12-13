@@ -304,6 +304,7 @@ jobs:
           import http.server
           import socketserver
           import sys
+          import threading
 
           class MockMonerod(http.server.BaseHTTPRequestHandler):
               request_count = 0
@@ -326,24 +327,35 @@ jobs:
               print("MOCK_401_READY", flush=True)
               httpd.serve_forever()
           EOF
+          # Start server and capture both stdout and stderr to file for debugging
           python3 mock401.py > mock401_stdout.txt 2>&1 &
-          echo $! > mock401.pid
-          # Wait for ready by polling TCP port
+          MOCK_PID=$!
+          echo $MOCK_PID > mock401.pid
+          # Wait for ready by polling TCP port AND checking for ready message
           for i in {1..30}; do
-            if nc -z 127.0.0.1 18081 2>/dev/null; then break; fi
+            if nc -z 127.0.0.1 18081 2>/dev/null; then
+              # Port is open, also verify ready message was printed
+              if grep -q "MOCK_401_READY" mock401_stdout.txt 2>/dev/null; then
+                break
+              fi
+            fi
             sleep 0.2
           done
-          echo "Mock 401 server started on port 18081"
+          echo "Mock 401 server started on port 18081 (PID: $MOCK_PID)"
 
       - name: Test 401 Digest Stops Reconnection
         run: |
-          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18081 --user=test --pass=test --no-color --max-cpu-usage=1 > stdout.txt 2>&1 || true
+          # Run xmrig with debug log to see what's happening
+          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18081 --user=test --pass=test --no-color --max-cpu-usage=1 -v > stdout.txt 2>&1 || true
+
+          echo "=== xmrig stdout ==="
+          cat stdout.txt
+          echo "=== end stdout ==="
 
           if grep -q "HTTP 401: Daemon requires HTTP Digest Authentication" stdout.txt; then
             echo "✅ Correct 401 Digest error message found"
           else
             echo "❌ Expected 401 Digest error message not found"
-            cat stdout.txt
             exit 1
           fi
 
@@ -377,16 +389,25 @@ jobs:
               httpd.serve_forever()
           EOF
           python3 mock500.py > mock500_stdout.txt 2>&1 &
-          echo $! > mock500.pid
+          MOCK_PID=$!
+          echo $MOCK_PID > mock500.pid
           for i in {1..30}; do
-            if nc -z 127.0.0.1 18082 2>/dev/null; then break; fi
+            if nc -z 127.0.0.1 18082 2>/dev/null; then
+              if grep -q "MOCK_500_READY" mock500_stdout.txt 2>/dev/null; then
+                break
+              fi
+            fi
             sleep 0.2
           done
-          echo "Mock 500 server started on port 18082"
+          echo "Mock 500 server started on port 18082 (PID: $MOCK_PID)"
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18082 --user=test --pass=test --no-color --max-cpu-usage=1 > stdout500.txt 2>&1 || true
+          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18082 --user=test --pass=test --no-color --max-cpu-usage=1 -v > stdout500.txt 2>&1 || true
+
+          echo "=== xmrig stdout (500) ==="
+          cat stdout500.txt
+          echo "=== end stdout ==="
 
           # Verify xmrig was running and retrying for the duration
           echo "✅ HTTP 500 test: xmrig was running and retrying for 15 seconds"
