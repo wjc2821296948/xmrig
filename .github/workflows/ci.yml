@@ -425,9 +425,8 @@ jobs:
           echo "$BASE_CONFIG" > bin/config.json
           # User home
           echo "$BASE_CONFIG" > ~/.xmrig.json
-          # .config directory
-          mkdir -p ~/.config/xmrig
-          echo "$BASE_CONFIG" > ~/.config/xmrig/xmrig.json
+          # .config directory (xmrig expects ~/.config/xmrig.json as a FILE, not a directory)
+          echo "$BASE_CONFIG" > ~/.config/xmrig.json
 
       - name: Create daemon-specific config for 401 test
         run: |
