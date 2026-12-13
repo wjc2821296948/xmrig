@@ -116,9 +116,33 @@ jobs:
           name: xmrig-windows
           path: bin
 
-      - name: Create minimal config for daemon mode
+      - name: Create minimal base config (for xmrig validation)
         run: |
-          $config = @'
+          $baseConfig = @'
+          {
+              "api": {
+                  "enabled": false
+              },
+              "pools": [
+                  {
+                      "url": "http://127.0.0.1:18081",
+                      "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
+                      "pass": "x",
+                      "coin": "monero",
+                      "algo": "rx/0"
+                  }
+              ],
+              "cpu": {
+                  "enabled": true,
+                  "max-threads-hint": 1
+              }
+          }
+          '@
+          Set-Content -Path bin/config.json -Value $baseConfig -Encoding UTF8
+
+      - name: Create daemon-specific config for 401 test
+        run: |
+          $daemonConfig = @'
           {
               "api": {
                   "enabled": false
@@ -139,7 +163,7 @@ jobs:
               }
           }
           '@
-          Set-Content -Path bin/config.json -Value $config -Encoding UTF8
+          Set-Content -Path bin/config-401.json -Value $daemonConfig -Encoding UTF8
 
       - name: Debug xmrig version and help
         run: |
@@ -212,8 +236,8 @@ jobs:
 
       - name: Test 401 Digest Stops Reconnection
         run: |
-          # Use absolute path for config and set working directory to bin
-          $configPath = "$PWD\bin\config.json"
+          # Use absolute path for daemon config and set working directory to bin
+          $configPath = "$PWD\bin\config-401.json"
           $proc = Start-Process -FilePath "bin\xmrig.exe" -ArgumentList "--config=$configPath", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt -WorkingDirectory "$PWD\bin"
 
           # Wait up to 15 seconds for the error message
@@ -248,9 +272,9 @@ jobs:
 
           Write-Host "✅ 401 test passed: error message found, xmrig stopped"
 
-      - name: Create minimal config for HTTP 500 test
+      - name: Create daemon-specific config for HTTP 500 test
         run: |
-          $config = @'
+          $daemonConfig = @'
           {
               "api": {
                   "enabled": false
@@ -271,7 +295,7 @@ jobs:
               }
           }
           '@
-          Set-Content -Path bin/config500.json -Value $config -Encoding UTF8
+          Set-Content -Path bin/config-500.json -Value $daemonConfig -Encoding UTF8
 
       - name: Start Mock Monerod (HTTP 500)
         run: |
@@ -326,8 +350,8 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          # Use absolute path for config and set working directory to bin
-          $configPath = "$PWD\bin\config500.json"
+          # Use absolute path for daemon config and set working directory to bin
+          $configPath = "$PWD\bin\config-500.json"
           $proc = Start-Process -FilePath "bin\xmrig.exe" -ArgumentList "--config=$configPath", "--no-color", "--max-cpu-usage=1" -PassThru -RedirectStandardOutput stdout500.txt -RedirectStandardError stderr500.txt -WorkingDirectory "$PWD\bin"
 
           # Wait up to 15 seconds for retries to happen
@@ -370,9 +394,32 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libhwloc15 libuv1 libssl3 netcat-openbsd curl
 
-      - name: Create minimal config for daemon mode
+      - name: Create minimal base config (for xmrig validation)
         run: |
           cat > bin/config.json << 'EOF'
+          {
+              "api": {
+                  "enabled": false
+              },
+              "pools": [
+                  {
+                      "url": "http://127.0.0.1:18081",
+                      "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
+                      "pass": "x",
+                      "coin": "monero",
+                      "algo": "rx/0"
+                  }
+              ],
+              "cpu": {
+                  "enabled": true,
+                  "max-threads-hint": 1
+              }
+          }
+          EOF
+
+      - name: Create daemon-specific config for 401 test
+        run: |
+          cat > bin/config-401.json << 'EOF'
           {
               "api": {
                   "enabled": false
@@ -450,8 +497,8 @@ jobs:
 
       - name: Test 401 Digest Stops Reconnection
         run: |
-          # Use absolute path for config file and run from bin directory
-          CONFIG_PATH="$PWD/bin/config.json"
+          # Use absolute path for daemon config and run from bin directory
+          CONFIG_PATH="$PWD/bin/config-401.json"
           cd bin
           timeout 15 ./xmrig --config="$CONFIG_PATH" --no-color --max-cpu-usage=1 --log-file=- -v 1 > ../stdout.txt 2>&1 || true
           cd ..
@@ -469,9 +516,9 @@ jobs:
 
           echo "✅ 401 test passed: error message found, xmrig stopped"
 
-      - name: Create minimal config for HTTP 500 test
+      - name: Create daemon-specific config for HTTP 500 test
         run: |
-          cat > bin/config500.json << 'EOF'
+          cat > bin/config-500.json << 'EOF'
           {
               "api": {
                   "enabled": false
@@ -538,7 +585,7 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          CONFIG_PATH="$PWD/bin/config500.json"
+          CONFIG_PATH="$PWD/bin/config-500.json"
           cd bin
           timeout 15 ./xmrig --config="$CONFIG_PATH" --no-color --max-cpu-usage=1 --log-file=- -v 1 > ../stdout500.txt 2>&1 || true
           cd ..
