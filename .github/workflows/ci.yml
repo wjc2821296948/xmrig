@@ -22,12 +22,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Create vcpkg.json for manifest mode
+        run: |
+          cat > vcpkg.json << 'EOF'
+          {
+            "name": "xmrig-ci",
+            "version": "1.0.0",
+            "dependencies": [
+              "libuv",
+              "hwloc",
+              "openssl"
+            ],
+            "builtin-baseline": "d86e8b9b5a1c8d0c1e8f0a1b2c3d4e5f6a7b8c9d"
+          }
+          EOF
+
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
           vcpkgDirectory: '${{ runner.temp }}/vcpkg'
           vcpkgGitCommitId: 'd86e8b9b5a1c8d0c1e8f0a1b2c3d4e5f6a7b8c9d'
-          runVcpkgFormatString: 'libuv hwloc openssl:x64-windows --recurse --clean-after-build'
 
       - name: Configure CMake (Release)
         run: |
