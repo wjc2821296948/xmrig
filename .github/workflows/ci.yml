@@ -151,7 +151,7 @@ jobs:
           $env:MOCK_401_PID = $mockProc.Id
           Write-Host "Started mock 401 server with PID $($mockProc.Id)"
 
-          # Wait for server ready by polling TCP port
+          # Wait for server ready by polling TCP port AND verifying ready message
           for ($i = 0; $i -lt 30; $i++) {
             try {
               $socket = New-Object System.Net.Sockets.TcpClient
@@ -159,6 +159,15 @@ jobs:
               $success = $connect.AsyncWaitHandle.WaitOne(200)
               if ($success -and $socket.Connected) {
                 $socket.Close()
+                # Additional verification: try a simple HTTP request
+                try {
+                  $req = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:18081/json_rpc")
+                  $req.Method = "POST"
+                  $req.ContentLength = 0
+                  $req.GetResponse().Close()
+                } catch {
+                  # Server might not be fully ready, continue waiting
+                }
                 Write-Host "Mock 401 server ready on port 18081"
                 break
               }
@@ -336,7 +345,8 @@ jobs:
             if nc -z 127.0.0.1 18081 2>/dev/null; then
               # Port is open, also verify ready message was printed
               if grep -q "MOCK_401_READY" mock401_stdout.txt 2>/dev/null; then
-                break
+                # Extra: test with a simple curl to ensure server responds
+                curl -s -X POST http://127.0.0.1:18081/json_rpc > /dev/null 2>&1 && break
               fi
             fi
             sleep 0.2
@@ -346,7 +356,7 @@ jobs:
       - name: Test 401 Digest Stops Reconnection
         run: |
           # Run xmrig with debug log to see what's happening
-          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18081 --user=test --pass=test --no-color --max-cpu-usage=1 -v > stdout.txt 2>&1 || true
+          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18081 --user=test --pass=test --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout.txt 2>&1 || true
 
           echo "=== xmrig stdout ==="
           cat stdout.txt
@@ -394,7 +404,7 @@ jobs:
           for i in {1..30}; do
             if nc -z 127.0.0.1 18082 2>/dev/null; then
               if grep -q "MOCK_500_READY" mock500_stdout.txt 2>/dev/null; then
-                break
+                curl -s -X POST http://127.0.0.1:18082/json_rpc > /dev/null 2>&1 && break
               fi
             fi
             sleep 0.2
@@ -403,7 +413,7 @@ jobs:
 
       - name: Test HTTP 500 Retains Retry Behavior
         run: |
-          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18082 --user=test --pass=test --no-color --max-cpu-usage=1 -v > stdout500.txt 2>&1 || true
+          timeout 15 ./bin/xmrig --url=daemon://127.0.0.1:18082 --user=test --pass=test --no-color --max-cpu-usage=1 --log-file=- -v 1 > stdout500.txt 2>&1 || true
 
           echo "=== xmrig stdout (500) ==="
           cat stdout500.txt
