@@ -116,7 +116,7 @@ jobs:
           name: xmrig-windows
           path: bin
 
-      - name: Create minimal base configs in all xmrig search locations
+      - name: Create minimal valid config in bin/ (where xmrig runs)
         run: |
           $baseConfig = @'
           {
@@ -129,7 +129,8 @@ jobs:
                       "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
                       "pass": "x",
                       "coin": "monero",
-                      "algo": "rx/0"
+                      "algo": "rx/0",
+                      "daemon": true
                   }
               ],
               "cpu": {
@@ -138,14 +139,7 @@ jobs:
               }
           }
           '@
-          # Current directory (bin/)
           Set-Content -Path bin/config.json -Value $baseConfig -Encoding UTF8
-          # User profile
-          Set-Content -Path $env:USERPROFILE\.xmrig.json -Value $baseConfig -Encoding UTF8
-          # AppData config
-          $configDir = "$env:APPDATA\xmrig"
-          if (-not (Test-Path $configDir)) { New-Item -ItemType Directory -Path $configDir -Force }
-          Set-Content -Path "$configDir\xmrig.json" -Value $baseConfig -Encoding UTF8
 
       - name: Create daemon-specific config for 401 test
         run: |
@@ -401,7 +395,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libhwloc15 libuv1 libssl3 netcat-openbsd curl
 
-      - name: Create minimal base configs in all xmrig search locations
+      - name: Create minimal valid config in bin/ (where xmrig runs)
         run: |
           BASE_CONFIG='{
               "api": {
@@ -413,7 +407,8 @@ jobs:
                       "user": "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
                       "pass": "x",
                       "coin": "monero",
-                      "algo": "rx/0"
+                      "algo": "rx/0",
+                      "daemon": true
                   }
               ],
               "cpu": {
@@ -421,12 +416,8 @@ jobs:
                   "max-threads-hint": 1
               }
           }'
-          # Current directory (bin/)
+          # Current directory (bin/) - this is where xmrig will run from
           echo "$BASE_CONFIG" > bin/config.json
-          # User home
-          echo "$BASE_CONFIG" > ~/.xmrig.json
-          # .config directory (xmrig expects ~/.config/xmrig.json as a FILE, not a directory)
-          echo "$BASE_CONFIG" > ~/.config/xmrig.json
 
       - name: Create daemon-specific config for 401 test
         run: |
