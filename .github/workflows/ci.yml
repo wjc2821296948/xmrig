@@ -157,11 +157,16 @@ jobs:
               Write-Host "✅ $file EXISTS"
               $content = Get-Content $file -Raw
               Write-Host "Content length: $($content.Length)"
-              Write-Host "First 200 chars: $($content.Substring(0, [Math]::Min(200, $content.Length)))"
+              Write-Host "First 500 chars: $($content.Substring(0, [Math]::Min(500, $content.Length)))"
               # Try to parse as JSON
               try {
                 $json = $content | ConvertFrom-Json
                 Write-Host "✅ Valid JSON"
+                Write-Host "Pools count: $($json.pools.Count)"
+                if ($json.pools.Count -gt 0) {
+                  Write-Host "Pool 0 daemon: $($json.pools[0].daemon)"
+                  Write-Host "Pool 0 url: $($json.pools[0].url)"
+                }
               } catch {
                 Write-Error "❌ Invalid JSON: $_"
                 exit 1
@@ -505,10 +510,13 @@ jobs:
               echo "✅ $file EXISTS"
               content=$(cat "$expanded")
               echo "Content length: ${#content}"
-              echo "First 200 chars: ${content:0:200}"
+              echo "First 500 chars: ${content:0:500}"
               # Try to parse as JSON
               if echo "$content" | python3 -m json.tool > /dev/null 2>&1; then
                 echo "✅ Valid JSON"
+                echo "Pools count: $(echo "$content" | python3 -c "import sys, json; data=json.load(sys.stdin); print(len(data['pools']))")"
+                echo "Pool 0 daemon: $(echo "$content" | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['pools'][0]['daemon'])")"
+                echo "Pool 0 url: $(echo "$content" | python3 -c "import sys, json; data=json.load(sys.stdin); print(data['pools'][0]['url'])")"
               else
                 echo "❌ Invalid JSON"
                 exit 1
