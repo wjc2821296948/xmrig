@@ -150,7 +150,7 @@ jobs:
 
       - name: Debug: List all config files and their contents
         run: |
-          Write-Host "=== Debug: Checking config files ==="
+          Write-Host "=== DEBUG: Checking config files ==="
           $files = @("bin/config.json", "$env:USERPROFILE\.xmrig.json", "$env:APPDATA\xmrig\xmrig.json")
           foreach ($file in $files) {
             if (Test-Path $file) {
@@ -158,10 +158,20 @@ jobs:
               $content = Get-Content $file -Raw
               Write-Host "Content length: $($content.Length)"
               Write-Host "First 200 chars: $($content.Substring(0, [Math]::Min(200, $content.Length)))"
+              # Try to parse as JSON
+              try {
+                $json = $content | ConvertFrom-Json
+                Write-Host "✅ Valid JSON"
+              } catch {
+                Write-Error "❌ Invalid JSON: $_"
+                exit 1
+              }
             } else {
               Write-Error "❌ $file does NOT exist"
+              exit 1
             }
           }
+          Write-Host "✅ All config files verified"
 
       - name: Create daemon-specific config for 401 test
         run: |
@@ -496,10 +506,19 @@ jobs:
               content=$(cat "$expanded")
               echo "Content length: ${#content}"
               echo "First 200 chars: ${content:0:200}"
+              # Try to parse as JSON
+              if echo "$content" | python3 -m json.tool > /dev/null 2>&1; then
+                echo "✅ Valid JSON"
+              else
+                echo "❌ Invalid JSON"
+                exit 1
+              fi
             else
               echo "❌ $file does NOT exist"
+              exit 1
             fi
           done
+          echo "✅ All config files verified"
 
       - name: Create daemon-specific config for 401 test
         run: |
