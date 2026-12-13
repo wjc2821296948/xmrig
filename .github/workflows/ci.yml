@@ -116,7 +116,7 @@ jobs:
           name: xmrig-windows
           path: bin
 
-      - name: Create minimal base config (for xmrig validation)
+      - name: Create minimal base configs in all xmrig search locations
         run: |
           $baseConfig = @'
           {
@@ -138,7 +138,14 @@ jobs:
               }
           }
           '@
+          # Current directory (bin/)
           Set-Content -Path bin/config.json -Value $baseConfig -Encoding UTF8
+          # User profile
+          Set-Content -Path $env:USERPROFILE\.xmrig.json -Value $baseConfig -Encoding UTF8
+          # AppData config
+          $configDir = "$env:APPDATA\xmrig"
+          if (-not (Test-Path $configDir)) { New-Item -ItemType Directory -Path $configDir -Force }
+          Set-Content -Path "$configDir\xmrig.json" -Value $baseConfig -Encoding UTF8
 
       - name: Create daemon-specific config for 401 test
         run: |
@@ -394,10 +401,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libhwloc15 libuv1 libssl3 netcat-openbsd curl
 
-      - name: Create minimal base config (for xmrig validation)
+      - name: Create minimal base configs in all xmrig search locations
         run: |
-          cat > bin/config.json << 'EOF'
-          {
+          BASE_CONFIG='{
               "api": {
                   "enabled": false
               },
@@ -414,8 +420,14 @@ jobs:
                   "enabled": true,
                   "max-threads-hint": 1
               }
-          }
-          EOF
+          }'
+          # Current directory (bin/)
+          echo "$BASE_CONFIG" > bin/config.json
+          # User home
+          echo "$BASE_CONFIG" > ~/.xmrig.json
+          # .config directory
+          mkdir -p ~/.config/xmrig
+          echo "$BASE_CONFIG" > ~/.config/xmrig/xmrig.json
 
       - name: Create daemon-specific config for 401 test
         run: |
