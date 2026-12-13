@@ -550,7 +550,7 @@ jobs:
 
       - name: Test 401 Digest Stops Reconnection
         run: |
-          # Use absolute path for daemon config and run from bin directory
+          # Use absolute path for daemon config (compute BEFORE cd bin)
           CONFIG_PATH="$PWD/bin/config-401.json"
           cd bin
           timeout 15 ./xmrig --config="$CONFIG_PATH" --no-color --max-cpu-usage=1 --log-file=- -v 1 > ../stdout.txt 2>&1 || true
